@@ -10,7 +10,9 @@ server:
 kernel_filter:
   backend: "auto"                # auto | ebpf-xdp-native | ebpf-xdp-generic | ebpf-tc | nftables | userspace
   interface: "eth0"
-  protected_ports: [80, 443]     # SSH (22) is ALWAYS exempt from kernel packet drops
+  protected_ports: [80, 443]     # Used when block_all_ports is false
+  block_all_ports: false         # true = drop ALL incoming TCP/UDP/ICMP from blocked countries & banned IPs
+  exempt_ssh: true               # Keep SSH port 22 exempt even when block_all_ports is true
   persist_on_restart: false
   l4_rate_limit:
     enabled: true

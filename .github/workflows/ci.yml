@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  ebpf-go-and-web:
+    name: eBPF, Web UI & Go (amd64 + arm64)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Clang & LLVM for eBPF compilation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install bpf2go
+        run: go install github.com/cilium/ebpf/cmd/bpf2go@v0.22.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build embedded React dashboard
+        run: |
+          cd web
+          npm ci
+          npm run build
+
+      - name: Compile eBPF/XDP programs (amd64 & arm64)
+        run: make bpf
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run race-enabled unit & integration tests
+        run: go test -race -coverprofile=coverage.out -v ./...
+
+      - name: Cross-compile static linux/amd64 and linux/arm64 binaries
+        run: |
+          make version
+          make build-all-arch
+          file bin/wp-local-waf-*-linux-amd64 bin/wp-local-waf-*-linux-arm64
+          ./bin/wp-local-waf-*-linux-amd64 version
+          ./bin/wp-local-waf-*-linux-amd64 check-ebpf
+
+  wp-plugin:
+    name: WordPress Plugin (PHP Lint & Packaging)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+
+      - name: Lint all WordPress plugin PHP files
+        run: |
+          find wp-plugin/wp-local-waf -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Package & verify versioned wp-local-waf zip
+        run: |
+          make wp-plugin
+          PLUGIN_VER=$(tr -d '[:space:]' < wp-plugin/PLUGIN_VERSION)
+          ZIP_FILE="dist/wp-local-waf-${PLUGIN_VER}.zip"
+          test -f "$ZIP_FILE"
+          python3 -c "import zipfile; z=zipfile.ZipFile('$ZIP_FILE'); assert 'wp-local-waf/wp-local-waf.php' in z.namelist(); print('Verified:', '$ZIP_FILE', len(z.namelist()), 'files')"

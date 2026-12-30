@@ -1,0 +1,102 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "service-v*"
+      - "plugin-v*"
+  workflow_dispatch:
+    inputs:
+      release_target:
+        description: "Artifacts to publish"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - service
+          - plugin
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build & Publish Release Assets (amd64, arm64, WP Plugin)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Clang & LLVM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install bpf2go
+        run: go install github.com/cilium/ebpf/cmd/bpf2go@v0.22.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Set up PHP 8.2 for plugin lint
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+
+      - name: Build eBPF, React UI, linux/amd64, linux/arm64 & WP Plugin
+        run: |
+          cd web && npm ci && npm run build && cd ..
+          find wp-plugin/wp-local-waf -name '*.php' -print0 | xargs -0 -n1 php -l
+          make all
+          go test -race ./...
+
+      - name: Stage release bundle & checksums
+        id: stage
+        run: |
+          SERVICE_VER=$(tr -d '[:space:]' < SERVICE_VERSION)
+          PLUGIN_VER=$(tr -d '[:space:]' < wp-plugin/PLUGIN_VERSION)
+          TARGET="${{ github.event.inputs.release_target || 'both' }}"
+          if [[ "${{ github.ref_name }}" == service-v* ]]; then TARGET="service"; fi
+          if [[ "${{ github.ref_name }}" == plugin-v* ]]; then TARGET="plugin"; fi
+
+          mkdir -p release-assets
+          if [[ "$TARGET" == "both" || "$TARGET" == "service" ]]; then
+            cp "bin/wp-local-waf-${SERVICE_VER}-linux-amd64" release-assets/
+            cp "bin/wp-local-waf-${SERVICE_VER}-linux-arm64" release-assets/
+            cp deploy/systemd/wp-local-waf.service release-assets/
+            cp wp-local-waf.example.yaml release-assets/
+          fi
+          if [[ "$TARGET" == "both" || "$TARGET" == "plugin" ]]; then
+            cp "dist/wp-local-waf-${PLUGIN_VER}.zip" release-assets/
+          fi
+
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+          echo "service_ver=${SERVICE_VER}" >> "$GITHUB_OUTPUT"
+          echo "plugin_ver=${PLUGIN_VER}" >> "$GITHUB_OUTPUT"
+          TAG_NAME="${{ github.ref_name }}"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG_NAME="release-svc-${SERVICE_VER}-wp-${PLUGIN_VER}"
+          fi
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.stage.outputs.tag_name }}
+          name: "WP-Local-WAF (Service ${{ steps.stage.outputs.service_ver }} / Plugin ${{ steps.stage.outputs.plugin_ver }})"
+          generate_release_notes: true
+          files: release-assets/*

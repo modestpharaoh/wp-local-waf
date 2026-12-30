@@ -4,8 +4,8 @@ WP-Local-WAF supports **three installation modes**, all 100% free and self-hoste
 
 | Mode | Best For | Apache / Nginx / SSL Changes? | Kernel eBPF / XDP? |
 | :--- | :--- | :--- | :--- |
-| **Method 1: Standalone WP Plugin (`dist/wp-local-waf-v1.0.0.zip`)** | Shared hosting (cPanel, Hostinger, SiteGround), Managed WP, LocalWP, or zero-SSH setups | None | No (pure PHP + optional `.htaccess`) |
-| **Method 2 *(Recommended for VPS)*: Hybrid eBPF Sidecar + WP Plugin** | Linux VPS / Dedicated Server (Ubuntu 22.04/24.04, Debian 12, RHEL 9+) — zero-risk kernel speed | **None!** (`proxy_enabled: false`) | **Yes** (`ebpf-xdp-native` → `generic` → `tc` → `nftables` → `userspace`) |
+| **Method 1: Standalone WP Plugin (`dist/wp-local-waf-v1.1.0.zip`)** | Shared hosting (cPanel, Hostinger, SiteGround), Managed WP, LocalWP, or zero-SSH setups | None | No (pure PHP + optional `.htaccess`) |
+| **Method 2 *(Recommended for VPS)*: Hybrid eBPF Sidecar + WP Plugin** | Linux `amd64` or `arm64` VPS / Dedicated Server (Ubuntu 22.04/24.04, Debian 12, RHEL 9+, AWS Graviton, Oracle Ampere, Hetzner CAX, Raspberry Pi) | **None!** (`proxy_enabled: false`) | **Yes** (`ebpf-xdp-native` → `generic` → `tc` → `nftables` → `userspace`) |
 | **Method 3 *(Advanced)*: Full Reverse-Proxy Mode** | Dedicated proxy tier terminating `:80`/`:443` TLS in front of Nginx/Apache | Moves web server to `127.0.0.1:8080` | **Yes** + full Coraza L7 reverse proxy |
 
 ---
@@ -15,16 +15,16 @@ WP-Local-WAF supports **three installation modes**, all 100% free and self-hoste
 Use this method if you want a **standard `.zip` WordPress plugin** you upload directly inside `/wp-admin/` — works on **any** WordPress host (PHP 7.4+ / 8.x, WordPress 6.0+).
 
 ### Step 1: Build (or Locate) the Versioned Plugin Zip Archive
-Plugin version is controlled independently from the single file **`wp-plugin/PLUGIN_VERSION`** (e.g., `v1.0.0`). From the repository root, run:
+Plugin version is controlled independently from the single file **`wp-plugin/PLUGIN_VERSION`** (e.g., `v1.1.0`). From the repository root, run:
 ```bash
 make wp-plugin
 ```
-This automatically syncs the version into `wp-local-waf.php` and creates **`dist/wp-local-waf-v1.0.0.zip`** (filename reflects `wp-plugin/PLUGIN_VERSION`).
+This automatically syncs the version into `wp-local-waf.php` and creates **`dist/wp-local-waf-v1.1.0.zip`** (filename reflects `wp-plugin/PLUGIN_VERSION`).
 
 ### Step 2: Upload & Activate in WordPress Admin
 1. Log in to your WordPress Dashboard (`/wp-admin/`).
 2. Go to **Plugins → Add New Plugin → Upload Plugin**.
-3. Click **Choose File**, select **`dist/wp-local-waf-v1.0.0.zip`**, and click **Install Now**.
+3. Click **Choose File**, select **`dist/wp-local-waf-v1.1.0.zip`**, and click **Install Now**.
 4. Click **Activate Plugin**.
 5. A new **🛡️ WP-Local-WAF** menu appears in the left WordPress sidebar.
 
@@ -84,12 +84,20 @@ Internet ──► eth0 [eBPF/XDP Kernel Filter: drops blocked countries & banne
         WP-Local-WAF Plugin (WP Admin) ──(localhost :8443)──────┘
 ```
 
-### Step 1: Build the Versioned Static Binary & Verify Kernel eBPF Support
-The Go + eBPF service version is controlled independently from the single root file **`SERVICE_VERSION`** (e.g., `v1.0.0`). On your build machine (or directly on the server):
+### Step 1: Build Multi-Arch Static Binaries (`linux/amd64` + `linux/arm64`) & Verify eBPF
+The Go + eBPF service version is controlled independently from **`SERVICE_VERSION`** (e.g., `v1.1.0`). On your build machine (or download prebuilt binaries from GitHub Releases):
 ```bash
-make all   # Compiles eBPF/XDP (amd64+arm64), React Dashboard, bin/wp-local-waf-v1.0.0 & dist/wp-local-waf-v1.0.0.zip
-./bin/wp-local-waf-v1.0.0 version
-./bin/wp-local-waf-v1.0.0 check-ebpf
+make all   # Compiles eBPF (amd64+arm64), React UI, linux-amd64, linux-arm64 & WP plugin zip
+```
+Outputs:
+* **`bin/wp-local-waf-v1.1.0-linux-amd64`** — x86_64 servers (DigitalOcean, Hetzner x86, AWS EC2 x86, Vultr)
+* **`bin/wp-local-waf-v1.1.0-linux-arm64`** — ARM64 servers (AWS Graviton, Oracle Cloud Ampere, Hetzner CAX, Raspberry Pi 4/5)
+* **`dist/wp-local-waf-v1.1.0.zip`** — Uploadable WordPress Plugin
+
+Check kernel eBPF support on your target server:
+```bash
+./wp-local-waf-v1.1.0-linux-$(dpkg --print-architecture) version
+./wp-local-waf-v1.1.0-linux-$(dpkg --print-architecture) check-ebpf
 ```
 Expected output on Linux 5.10+ (Ubuntu 24.04 ships 6.8+):
 ```text
@@ -107,9 +115,10 @@ sudo useradd --system --no-create-home --shell /usr/sbin/nologin wpwaf
 sudo mkdir -p /etc/wp-local-waf /var/lib/wp-local-waf
 sudo chown -R wpwaf:wpwaf /var/lib/wp-local-waf
 
-# 2. Install versioned binary & example config (`-D` creates /usr/local/bin if missing)
-sudo install -D -m 0755 bin/wp-local-waf-v1.0.0 /usr/local/bin/wp-local-waf-v1.0.0
-sudo ln -sf /usr/local/bin/wp-local-waf-v1.0.0 /usr/local/bin/wp-local-waf
+# 2. Install versioned binary for your CPU arch (amd64 or arm64) & example config
+ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+sudo install -D -m 0755 "bin/wp-local-waf-v1.1.0-linux-${ARCH}" "/usr/local/bin/wp-local-waf-v1.1.0-linux-${ARCH}"
+sudo ln -sf "/usr/local/bin/wp-local-waf-v1.1.0-linux-${ARCH}" /usr/local/bin/wp-local-waf
 sudo install -D -m 0640 -o root -g wpwaf wp-local-waf.example.yaml /etc/wp-local-waf/wp-local-waf.yaml
 ```
 
@@ -228,6 +237,7 @@ Sampled kernel drop events (IP, country, port, reason) also stream live in the *
 5. Enter the daemon username (`admin`) and password from Step 5, then click **Save & Connect Kernel Daemon**.
 6. You will see **CONNECTED** along with live kernel backend telemetry (`ebpf-xdp-native` / `ebpf-xdp-generic` / `ebpf-tc`, active interface, protected ports, and real-time kernel drop counters)!
 7. From now on, selecting **Kernel Drop (eBPF/XDP)** on any country in WP Admin pushes those CIDRs straight into the Linux kernel `BPF_MAP_TYPE_LPM_TRIE`!
+8. *(Optional — Full-Server Traffic Blocking)* Under **WP-Local-WAF → Kernel eBPF / XDP → Kernel eBPF Traffic Scope**, you can check **Block ALL incoming traffic in eBPF/XDP (not just ports 80/443)** to silently drop port scans, MySQL/FTP/SMTP probes, and UDP/ICMP floods from blocked countries & banned IPs across all ports (outbound server replies remain safe, and **SSH port `22`** stays exempt by default).
 
 ### Step 7: Deploying Behind Cloudflare / External CDN
 If your site uses Cloudflare (orange cloud proxy):

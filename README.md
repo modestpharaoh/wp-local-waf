@@ -1,76 +1,60 @@
 # WP-Local-WAF
 
-A 100% free, self-hosted, single-binary **WordPress Web Application Firewall (WAF)** delivering commercial-grade protection locally — featuring **automated Country IP blocking**, a **Timed Auto-Rollback ("Safe Apply") dead-man's switch**, **OWASP Coraza + WordPress Hardening & Virtual Patching**, and an **optional Linux Kernel eBPF/XDP (Berkeley Packet Filter) fast-path**.
+A **100% free, self-hosted** WordPress Web Application Firewall (WAF) combining an **uploadable WordPress Plugin** with an optional **Linux Kernel eBPF/XDP (Berkeley Packet Filter)** accelerator — built for both **`linux/amd64`** and **`linux/arm64`** servers.
 
-## Key Features Implemented (Phases 1–3)
+## Key Capabilities
 
-* **Optional Kernel Berkeley Packet Filter (`bpf/xdp_waf.c` + `cilium/ebpf`):**
-  * Compiles to CO-RE ELF64-BPF (`amd64` & `arm64`) with both **XDP** (`xdp_wp_waf`) and **TC Ingress** (`tc_wp_waf`) programs.
-  * **Port-Scoped Anti-Lockout Safety:** Only filters configured web ports (e.g., `80`, `443`) — SSH port `22` is permanently exempt.
+* **Zero-Risk Kernel eBPF/XDP Sidecar Mode (`proxy_enabled: false`, Default):**
+  * Leaves **Apache, Nginx, ports `:80`/`:443`, SSL certs, and Certbot 100% untouched**.
+  * Compiles CO-RE ELF64-BPF (`amd64` & `arm64`) with both **XDP** (`xdp_wp_waf`) and **TC Ingress** (`tc_wp_waf`) programs.
+  * **Configurable Traffic Scope (Right from WP Admin):** Filter only web ports (`80`/`443`) **or** flip a one-click toggle to drop **ALL incoming TCP/UDP/ICMP traffic** from blocked countries & banned IPs — while preserving host outbound replies (DNS/HTTPS/WordPress.org/apt) and keeping **SSH port `22` exempt by default**.
   * **Double-Buffered `BPF_MAP_TYPE_LPM_TRIE`** (`geo_v4_0/1`, `geo_v6_0/1`) for atomic zero-downtime Country IP swaps, plus O(1) `geo_action_map` toggling.
   * Automatic pluggable fallback chain: `ebpf-xdp-native` → `ebpf-xdp-generic` → `ebpf-tc` → `nftables` → `userspace`.
-* **Automated Country IP Blocking & Feed Updater (`internal/geoip`):**
-  * Free, no-API-key feeds: Official RIR Delegated Extended files (ARIN, RIPE NCC, APNIC, LACNIC, AFRINIC) & IPdeny aggregated zones.
-  * IPv4/IPv6 CIDR aggregation, pre-commit sanity guard (rejects >50% sudden prefix drops), gzipped disk snapshots with rollback, and daily cron scheduling.
-  * Supports **Blocklist Mode**, **Allowlist (Strict Geo-Fence) Mode**, **Admin/Login-Only Geo-Fencing** (`/wp-login.php`, `/wp-admin`), and per-country actions (`Kernel Drop`, `HTTP 403`, `JS PoW Challenge`, `Rate Limit`, `Monitor`).
-* **Timed Auto-Rollback ("Safe Apply" Dead-Man's Switch, `internal/safeapply`):**
-  * Snapshots policy state in SQLite before high-risk rule edits and starts a configurable `N`-minute countdown timer.
-  * If you accidentally block your own country and cannot click **Confirm & Keep Changes**, the daemon automatically reverts both Layer 7 and kernel eBPF/XDP rules (even across daemon restarts).
-* **Layer 7 WordPress WAF & Hardening (`internal/waf`, `internal/proxy`):**
-  * **OWASP Coraza v3** with libinjection SQLi/XSS, LFI/Path Traversal, RCE, PHP Object Injection, and WordPress Gutenberg exclusions.
-  * **WordPress Shield & Virtual Patching:** `xmlrpc.php` shield, `wp-login.php` dual-key brute-force protection & banned username lockouts, user enumeration blocker (`?author=N`, `/wp-json/wp/v2/users`), sensitive file blocks, disguised PHP upload detection, honeypot decoys, and built-in CVE virtual patches.
-  * **Self-Hosted SHA-256 JS Proof-of-Work Bot Challenge** (zero third-party CAPTCHA tracking).
-  * **Closed-Loop Auto-Ban:** Critical L7 attacks automatically push the attacker's IP into the kernel eBPF ban map.
-* **Embedded React SOC Dashboard (`web/` → `internal/webui/dist/`):**
-  * Live WebSocket traffic stream with 1-click Ban/Allow, Safe-Apply countdown banner, Country policy manager, WordPress site controls, IP/Custom rule managers, and Kernel eBPF telemetry.
+* **Automated Country IP Blocking & Feed Updater:**
+  * Free, zero-API-key sources: Official RIR Delegated files (ARIN, RIPE NCC, APNIC, LACNIC, AFRINIC) & IPdeny aggregated IPv4/IPv6 zones.
+  * IPv4/IPv6 CIDR aggregation, >50%-drop sanity validation, gzipped snapshot rollback, and daily automated updates.
+  * **Blocked Countries Sorted First** in both WP Admin and the React dashboard.
+  * Supports **Silent Drop (No HTTP 403 Reply)** (`drop_silent` / `xdp_drop`), HTTP 403 Page, Self-Hosted SHA-256 JS PoW Challenge, Rate Limit, Monitor Mode, Blocklist/Allowlist modes, and Admin-Only `/wp-login.php` Geo-Fencing.
+* **Timed Auto-Rollback ("Safe Apply" Dead-Man's Switch):**
+  * Snapshots policy state before risky changes and starts a configurable `N`-minute countdown timer (persisted in SQLite / WordPress DB so it survives restarts). If you accidentally lock yourself out and don't click **Confirm**, previous rules automatically restore.
+* **WordPress Hardening, OWASP Rules & Host Security:**
+  * OWASP Coraza v3 (SQLi/XSS/LFI/RCE/PHP Injection with WordPress Gutenberg exclusions), WordPress CVE Virtual Patching, `xmlrpc.php` shield, `wp-login.php` brute-force & banned username lockouts, user enumeration blocker, disguised PHP upload blocker, honeypots, Core Checksum FIM & Uploads Malware Scanner.
+* **Uploadable Standalone WordPress Plugin (`dist/wp-local-waf-vX.Y.Z.zip`):**
+  * Works 100% standalone in pure PHP on **any host** (including shared hosting / cPanel) via **WP Admin → Plugins → Upload Plugin**, and upgrades seamlessly to **Hybrid Kernel eBPF/XDP Mode** when connected to the local sidecar daemon.
 
-## Quick Start
+---
 
-See the **[Complete Installation Guide](docs/INSTALLATION.md)** for full step-by-step instructions covering both:
-1. **Method 1 — Uploadable WordPress Plugin (`dist/wp-local-waf.zip`)**: Works standalone in pure PHP on **any hosting** (including shared hosting / cPanel) via **WP Admin → Plugins → Upload Plugin**.
-2. **Method 2 — Hybrid Mode (VPS Server Daemon + Optional Linux Kernel eBPF/XDP + WP Plugin)**: Runs `wp-local-waf` in front of Nginx/Apache with wire-speed eBPF/XDP packet drops and connects directly to your WordPress Admin panel.
+## Quick Start & Installation
 
-```bash
-# Build everything (eBPF/XDP ELF, embedded React UI, Go binary, AND dist/wp-local-waf.zip)
-make all
+See the **[Complete Installation Guide](docs/INSTALLATION.md)** for full step-by-step instructions covering:
+1. **Method 1 — Standalone WordPress Plugin (`dist/wp-local-waf-v1.1.0.zip`)**: 2-minute WP Admin upload for any hosting (zero SSH).
+2. **Method 2 *(Recommended for VPS)* — Hybrid Kernel eBPF/XDP Sidecar (`proxy_enabled: false`) + WP Plugin**: Wire-speed `linux/amd64` or `linux/arm64` kernel drops with **zero Apache/Nginx/SSL changes**.
+3. **Method 3 *(Advanced)* — Full Reverse-Proxy Mode (`proxy_enabled: true`)**: Terminate `:80`/`:443` in front of Nginx/Apache.
 
-# Inspect host BTF and embedded eBPF/XDP ELF object
-./bin/wp-local-waf check-ebpf
+---
 
-# Run local server daemon + embedded Admin Dashboard
-cp wp-local-waf.example.yaml wp-local-waf.yaml
-./bin/wp-local-waf serve -config wp-local-waf.yaml
-```
+## Independent Version Control & Multi-Arch Builds
 
-On first launch, `wp-local-waf` prints the generated admin dashboard credentials for `http://127.0.0.1:8443`.
+Each deliverable is controlled independently from a single `vx.x.x` file, embedded automatically at build time and included in output filenames:
 
-### Independent Version Control & Build From Source
-
-Each deliverable has its own single source-of-truth version file (`vx.x.x`), automatically embedded at build time and included in the output filename:
-
-* **eBPF / Go Service:** edit `SERVICE_VERSION` → builds `bin/wp-local-waf-<version>` (plus `bin/wp-local-waf` symlink) and injects `wp-local-waf version` + dashboard version.
-* **WordPress Plugin:** edit `wp-plugin/PLUGIN_VERSION` → syncs `wp-local-waf.php` metadata and packages `dist/wp-local-waf-<version>.zip`.
+* **eBPF / Go Service:** edit [`SERVICE_VERSION`](SERVICE_VERSION) → builds `bin/wp-local-waf-<version>-linux-amd64` and `bin/wp-local-waf-<version>-linux-arm64` (+ `SHA256SUMS`).
+* **WordPress Plugin:** edit [`wp-plugin/PLUGIN_VERSION`](wp-plugin/PLUGIN_VERSION) → syncs `wp-local-waf.php` metadata and builds `dist/wp-local-waf-<version>.zip`.
 
 ```bash
-make version    # Show both independent versions and build filenames
-make bpf        # Compile bpf/xdp_waf.c -> amd64 & arm64 ELF64-BPF via Clang + bpf2go
-make web        # Build React + TypeScript dashboard into internal/webui/dist/
-make build      # Build versioned static binary bin/wp-local-waf-vX.Y.Z
-make wp-plugin  # Package versioned uploadable zip dist/wp-local-waf-vX.Y.Z.zip
-make all        # Run bpf + web + build + wp-plugin
-make test       # Run race-enabled unit, eBPF spec, Safe-Apply, silent-drop, and end-to-end tests
+make version         # Show both independent versions and build artifact filenames
+make bpf             # Compile bpf/xdp_waf.c -> amd64 & arm64 ELF64-BPF via Clang + bpf2go
+make web             # Build React + TypeScript dashboard into internal/webui/dist/
+make build-amd64     # Build static linux/amd64 binary
+make build-arm64     # Build static linux/arm64 binary (Graviton / Ampere / Hetzner CAX / RPi)
+make build-all-arch  # Build both amd64 & arm64 static binaries + SHA256SUMS
+make wp-plugin       # Package versioned uploadable zip dist/wp-local-waf-vX.Y.Z.zip
+make all             # Run bpf + web + build-all-arch + wp-plugin
+make test            # Run full race-enabled unit & integration test suite
 ```
 
-### Emergency Recovery CLI
+## CI & Automated Releases
 
-```bash
-# Immediately pass all traffic through (emergency bypass)
-./bin/wp-local-waf emergency-disable -config wp-local-waf.yaml
+* **[.github/workflows/ci.yml](.github/workflows/ci.yml):** Compiles eBPF (`amd64` & `arm64`), builds the React UI, runs `go vet` + `go test -race`, cross-compiles both `linux/amd64` and `linux/arm64` static binaries, lints all PHP files (`php -l`), and verifies the packaged WordPress `.zip`.
+* **[.github/workflows/release.yml](.github/workflows/release.yml):** Publishes GitHub Releases with `linux-amd64`, `linux-arm64`, `wp-local-waf-vX.Y.Z.zip`, `wp-local-waf.service`, `wp-local-waf.example.yaml`, and `SHA256SUMS.txt` on `v*` / `service-v*` / `plugin-v*` tags or manual workflow dispatch.
 
-# Add your IP to the highest-priority allowlist
-./bin/wp-local-waf allow-ip -config wp-local-waf.yaml 203.0.113.10/32
-```
-
-### Production Linux Deployment with Kernel eBPF/XDP
-
-See [deploy/systemd/wp-local-waf.service](deploy/systemd/wp-local-waf.service) for least-privilege systemd deployment (`CAP_BPF`, `CAP_NET_ADMIN`, `CAP_PERFMON`, `CAP_NET_BIND_SERVICE` — no full root required).
+For contributor & AI agent conventions, see **[AGENTS.md](AGENTS.md)**.
