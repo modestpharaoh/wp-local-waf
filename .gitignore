@@ -1,12 +1,49 @@
-.idea
+# Build & Release Artifacts
 /bin/
 /dist/
+/release-assets/
+*.zip
+*.tar.gz
+
+# Go & eBPF Artifacts (keep generated CO-RE bpf2go ELF objects tracked)
+*.o
+!internal/firewall/ebpf/*_bpf*.o
+*.test
+*.out
+*.prof
+coverage.out
+
+# Web Dashboard (Node / Vite / TypeScript)
+web/node_modules/
+web/dist/
+web/.vite/
+*.tsbuildinfo
+npm-debug.log*
+
+# Runtime Data, Local Config & Secrets (keep wp-local-waf.example.yaml tracked)
 /data/
+wp-local-waf.yaml
 *.db
 *.db-shm
 *.db-wal
-*.o
-!internal/firewall/ebpf/*_bpf*.o
-web/node_modules/
-web/dist/
-coverage.out
+*.sqlite
+*.sqlite3
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.log
+
+# WordPress Plugin Local Cache
+wp-plugin/wp-local-waf/geo-*.bin
+
+# IDEs, Editors & OS Files
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

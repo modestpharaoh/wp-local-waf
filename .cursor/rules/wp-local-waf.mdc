@@ -1,0 +1,16 @@
+---
+description: Core repository architecture, independent versioning, and build standards for WP-Local-WAF.
+alwaysApply: true
+---
+
+# WP-Local-WAF Project Rules (Cursor)
+
+Follow all architecture invariants and build commands defined in `AGENTS.md`:
+
+* **Two Independently Versioned Deliverables:**
+  * Go + eBPF/XDP Daemon: controlled via `SERVICE_VERSION` → `bin/wp-local-waf-<ver>-linux-{amd64,arm64}`.
+  * Uploadable WordPress Plugin: controlled via `wp-plugin/PLUGIN_VERSION` → `dist/wp-local-waf-<ver>.zip` (`make wp-plugin` syncs `wp-local-waf.php`).
+* **Zero-CGO Cross-Compilation:** Keep `CGO_ENABLED=0` working for `linux/amd64` and `linux/arm64` (pure-Go `modernc.org/sqlite` + `cilium/ebpf`).
+* **Safe-Apply Auto-Rollback:** Any new high-risk policy setting (Geo rules, IP bans, Kernel traffic scope) must be included in `safeapply.PolicySnapshot` (Go) and `WPLW_Safe_Apply` snapshot (PHP).
+* **UI Parity:** Both `web/src/App.tsx` and `wp-plugin/wp-local-waf/includes/class-admin.php` must sort blocked/dropped countries first, support `drop_silent`, and expose the Kernel eBPF All-Traffic vs 80/443 toggle.
+* **Verify before finishing:** Run `make all` and `make test` (`go test -race -v ./...`).

@@ -1,0 +1,16 @@
+---
+description: eBPF/XDP kernel verifier, CO-RE, SSH exemption, and outbound-reply safety rules.
+globs:
+  - "bpf/**"
+  - "internal/firewall/**"
+alwaysApply: false
+---
+
+# eBPF / XDP Safety Rules
+
+* Compile with `-O2 -g -Wall -Werror` and self-contained headers (`bpf/headers/bpf_common.h`).
+* Bounds-check every packet dereference against `data_end`.
+* Keep SSH port `22` exempt by default (`exempt_ssh = 1`).
+* When `block_all_ports = 1`, preserve outbound return traffic (`dst_port >= 32768` non-SYN TCP, UDP `src_port == 53 || 123`) and IPv6 ICMPv6 Neighbor Discovery.
+* Populate inactive double-buffered `geo_v4_{0,1}` / `geo_v6_{0,1}` LPM tries before flipping `ActiveGeoSlot`.
+* Re-run `make bpf` after any change to `bpf/*.c` or `bpf/headers/*.h`.

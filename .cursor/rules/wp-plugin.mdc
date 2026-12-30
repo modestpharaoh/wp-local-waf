@@ -1,0 +1,13 @@
+---
+description: WordPress plugin PHP 7.4+ compatibility, nonce/escaping security, and Safe-Apply rules.
+globs:
+  - "wp-plugin/**"
+alwaysApply: false
+---
+
+# WordPress Plugin Rules
+
+* Pure PHP 7.4+ / 8.x, zero Composer dependencies.
+* Require `current_user_can('manage_options')` + `check_admin_referer` on all admin actions, `$wpdb->prepare` on SQL, and `esc_html`/`esc_attr`/`esc_url` on all output.
+* Always execute `WPLW_Safe_Apply::enforce_expired_rollbacks()` before firewall blocking checks.
+* Control version solely via `wp-plugin/PLUGIN_VERSION` and package via `make wp-plugin`.
