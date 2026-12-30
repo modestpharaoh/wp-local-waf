@@ -1,1 +1,12 @@
 .idea
+/bin/
+/dist/
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.o
+!internal/firewall/ebpf/*_bpf*.o
+web/node_modules/
+web/dist/
+coverage.out

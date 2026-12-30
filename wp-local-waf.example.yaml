@@ -1,0 +1,67 @@
+server:
+  proxy_enabled: false           # false = Kernel eBPF/XDP Sidecar Mode (leaves Apache/Nginx & SSL untouched!)
+  http_addr: ":8080"             # Only used when proxy_enabled: true
+  https_addr: ""                 # Only used when proxy_enabled: true
+  admin_addr: "127.0.0.1:8443"   # Bind dashboard & WP Plugin API to localhost only
+  data_dir: "./data"
+  admin_default_user: "admin"
+  event_retention_days: 30
+
+kernel_filter:
+  backend: "auto"                # auto | ebpf-xdp-native | ebpf-xdp-generic | ebpf-tc | nftables | userspace
+  interface: "eth0"
+  protected_ports: [80, 443]     # SSH (22) is ALWAYS exempt from kernel packet drops
+  persist_on_restart: false
+  l4_rate_limit:
+    enabled: true
+    pps_per_ip: 150
+    burst: 300
+
+geoip:
+  update_schedule: "0 3 * * *"   # Daily at 03:00 UTC
+  sources:
+    - "ipdeny"                   # Aggregated IPv4/IPv6 country zone files (free)
+    - "rir-delegated"            # Official ARIN/RIPE/APNIC/LACNIC/AFRINIC files (free)
+  sanity_max_drop_percent: 50    # Reject corrupt/truncated updates automatically
+  verified_good_bots_bypass: true
+  auto_sync_on_startup: true
+
+safe_apply:
+  enabled_by_default: true       # Dead-man's switch auto-rollback if admin doesn't confirm
+  default_minutes: 3
+  min_minutes: 1
+  max_minutes: 60
+
+sites:
+  - domain: "localhost"
+    upstream: "http://127.0.0.1:8081"
+    behind_cdn: false
+    waf_mode: "enforce"          # enforce | monitor | off
+    paranoia_level: 1
+    geo_policy:
+      mode: "blocklist"          # blocklist | allowlist
+      blocked_countries: []
+      admin_allowed_countries: [] # e.g. ["US", "EG"] to geo-fence /wp-login.php & /wp-admin
+      default_block_action: "block_403"
+    wp_hardening:
+      block_xmlrpc: true
+      block_user_enumeration: true
+      block_sensitive_files: true
+      block_uploads_php: true
+      login_brute_force_protect: true
+      login_max_attempts: 5
+      login_window_seconds: 300
+      login_ban_minutes: 30
+      banned_login_usernames: ["admin", "root", "test"]
+      inject_security_headers: true
+      enable_owasp_coraza: true
+      enable_virtual_patches: true
+      enable_pow_challenge: true
+      pow_difficulty_bits: 16
+      honeypot_paths: ["/wp-backup.zip", "/phpmyadmin", "/.env", "/wp-config.php.bak"]
+      auto_ban_on_critical_attack: true
+      auto_ban_minutes: 60
+    rate_limit:
+      enabled: true
+      requests_per_min: 120
+      burst: 30
