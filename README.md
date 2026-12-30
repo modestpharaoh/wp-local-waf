@@ -1,5 +1,8 @@
 # WP-Local-WAF
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/modestpharaoh/wp-local-waf/actions/workflows/ci.yml/badge.svg)](https://github.com/modestpharaoh/wp-local-waf/actions/workflows/ci.yml)
+
 A **100% free, self-hosted** WordPress Web Application Firewall (WAF) combining an **uploadable WordPress Plugin** with an optional **Linux Kernel eBPF/XDP (Berkeley Packet Filter)** accelerator — built for both **`linux/amd64`** and **`linux/arm64`** servers.
 
 ## Key Capabilities
@@ -58,3 +61,7 @@ make test            # Run full race-enabled unit & integration test suite
 * **[.github/workflows/release.yml](.github/workflows/release.yml):** Publishes GitHub Releases with `linux-amd64`, `linux-arm64`, `wp-local-waf-vX.Y.Z.zip`, `wp-local-waf.service`, `wp-local-waf.example.yaml`, and `SHA256SUMS.txt` on `v*` / `service-v*` / `plugin-v*` tags or manual workflow dispatch.
 
 For contributor & AI agent conventions, see **[AGENTS.md](AGENTS.md)**.
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
